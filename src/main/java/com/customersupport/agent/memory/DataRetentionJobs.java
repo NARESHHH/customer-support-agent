@@ -1,6 +1,8 @@
 package com.customersupport.agent.memory;
 
 import com.customersupport.agent.cache.SemanticCacheRepository;
+import com.customersupport.agent.config.SupportProperties;
+import java.time.Duration;
 import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,12 +18,18 @@ public class DataRetentionJobs {
 
 	private final SemanticCacheRepository semanticCacheRepository;
 	private final SessionService sessionService;
+	private final DataRetentionRepository dataRetentionRepository;
+	private final SupportProperties properties;
 
 	public DataRetentionJobs(
 			SemanticCacheRepository semanticCacheRepository,
-			SessionService sessionService) {
+			SessionService sessionService,
+			DataRetentionRepository dataRetentionRepository,
+			SupportProperties properties) {
 		this.semanticCacheRepository = semanticCacheRepository;
 		this.sessionService = sessionService;
+		this.dataRetentionRepository = dataRetentionRepository;
+		this.properties = properties;
 	}
 
 	@Scheduled(fixedDelayString = "${support.cache.cleanup-interval}",
@@ -49,6 +57,30 @@ public class DataRetentionJobs {
 		}
 		catch (RuntimeException exception) {
 			log.warn("Could not purge expired sessions.", exception);
+		}
+	}
+
+	@Scheduled(fixedDelayString = "${support.memory.cleanup-interval}",
+			initialDelayString = "${support.memory.cleanup-interval}")
+	public void purgeRetainedRecords() {
+		var now = Instant.now();
+		try {
+			var deleted = dataRetentionRepository.deleteToolAuditBefore(now.minus(properties.audit().retention()), BATCH_SIZE);
+			if (deleted > 0) {
+				log.info("Purged {} expired tool-audit records", deleted);
+			}
+		}
+		catch (RuntimeException exception) {
+			log.warn("Could not purge expired tool-audit records.", exception);
+		}
+		try {
+			var deleted = dataRetentionRepository.deleteExpiredDraftsBefore(now.minus(Duration.ofDays(7)), BATCH_SIZE);
+			if (deleted > 0) {
+				log.info("Purged {} stale ticket drafts", deleted);
+			}
+		}
+		catch (RuntimeException exception) {
+			log.warn("Could not purge stale ticket drafts.", exception);
 		}
 	}
 }
