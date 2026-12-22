@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 30
+
+support:
+  cache:
+    enabled: false
+  rate-limit:
+    requests-per-minute: 600
+  budget:
+    daily-tokens: 0
+  ai:
+    max-concurrent-requests: 64
+  loadtest:
+    model-latency-min: PT1.5S
+    model-latency-max: PT4S
