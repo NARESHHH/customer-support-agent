@@ -1,0 +1,13 @@
+support:
+  security:
+    api-keys: ${SUPPORT_API_KEYS:dev-key}
+  kb:
+    ingest-on-startup: true
+
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:support_agent}}
+    password: ${DB_PASSWORD:support}
+  docker:
+    compose:
+      enabled: true

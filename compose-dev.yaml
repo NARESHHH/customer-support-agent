@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: support_agent
+      POSTGRES_USER: ${DB_USER:-support}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-support}
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - support-postgres-dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  support-postgres-dev:

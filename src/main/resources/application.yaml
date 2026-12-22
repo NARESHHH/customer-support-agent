@@ -1,0 +1,137 @@
+spring:
+  application:
+    name: customer-support-agent
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:support_agent}}
+    username: ${DB_USER:support}
+    password: ${DB_PASSWORD:}
+    hikari:
+      connection-timeout: 5000
+  flyway:
+    enabled: true
+  sql:
+    init:
+      mode: never
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  ai:
+    model:
+      chat: ollama
+      embedding: ollama
+    session:
+      time-to-live: P30D
+      repository:
+        jdbc:
+          initialize-schema: never
+    retry:
+      max-attempts: 3
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 10s
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: ${SUPPORT_OLLAMA_MODEL:qwen2.5:7b}
+        options:
+          temperature: 0.2
+      embedding:
+        model: nomic-embed-text
+      init:
+        pull-model-strategy: never
+    chat:
+      client:
+        observations:
+          log-prompt: false
+          log-completion: false
+      observations:
+        log-prompt: false
+        log-completion: false
+    tools:
+      observations:
+        include-content: false
+    vectorstore:
+      pgvector:
+        initialize-schema: false
+        table-name: vector_store
+        dimensions: 768
+      observations:
+        log-query-response: false
+  docker:
+    compose:
+      enabled: false
+      file: compose-dev.yaml
+      lifecycle-management: start-and-stop
+  profiles:
+      active: dev
+
+server:
+  shutdown: graceful
+  error:
+    include-exception: false
+    include-message: never
+    include-stacktrace: never
+  mvc:
+    async:
+      request-timeout: 60s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  info:
+    env:
+      enabled: true
+  tracing:
+    sampling:
+      probability: 0.1
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+
+info:
+  app:
+    name: Customer Support Agent
+    description: Spring AI learning project for telecom customer support
+
+support:
+  memory:
+    max-messages: 20
+    cleanup-interval: PT1H
+  rag:
+    top-k: 4
+    similarity-threshold: 0.65
+  kb:
+    location: classpath:kb/
+    ingest-on-startup: false
+  rate-limit:
+    requests-per-minute: 30
+  security:
+    api-keys: ${SUPPORT_API_KEYS:}
+  input:
+    max-length: 4000
+  ai:
+    timeout: 120s
+    max-concurrent-requests: 8
+  cache:
+    enabled: true
+    similarity-threshold: 0.92
+    ttl: 24h
+    cleanup-interval: PT10M
