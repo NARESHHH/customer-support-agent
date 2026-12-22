@@ -83,6 +83,23 @@ class CustomerSupportToolsTest {
 		assertThat(outage.found()).isFalse();
 		assertThat(outage.message()).isEqualTo("The customer is not signed in.");
 	}
+
+	@Test
+	void totalDueExcludesPaidInvoicesAndMarksTheRequestPersonalized() {
+		when(billing.findInvoicesByAccountId("ACC-1001"))
+				.thenReturn(List.of(
+						new Invoice("INV-1", "ACC-1001", LocalDate.now(), new BigDecimal("79.99"), "OPEN"),
+						new Invoice("INV-2", "ACC-1001", LocalDate.now(), new BigDecimal("74.99"), "PAID")));
+		var tracker = new CacheabilityTracker();
+
+		var result = tools.getBillingSummary(context(identity, tracker, new PendingActions()));
+
+		assertThat(result.found()).isTrue();
+		assertThat(result.data().totalDue()).isEqualByComparingTo("79.99");
+		assertThat(result.data().invoices()).hasSize(2);
+		assertThat(tracker.isPersonalized()).isTrue();
+	}
+
 	@Test
 	void checkOutageUsesTheSignedInAccountZipWhenNoZipIsSupplied() {
 		var tracker = new CacheabilityTracker();

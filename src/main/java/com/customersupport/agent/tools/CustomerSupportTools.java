@@ -70,6 +70,7 @@ public class CustomerSupportTools {
 		}
 		var invoices = billingRepository.findInvoicesByAccountId(accountId);
 		var totalDue = invoices.stream()
+				.filter(invoice -> !"PAID".equalsIgnoreCase(invoice.status()))
 				.map(invoice -> invoice.amountDue() == null ? BigDecimal.ZERO : invoice.amountDue())
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
 		return new ToolResult<>(true, "Billing summary found.", new BillingSummary(accountId, totalDue, invoices));
