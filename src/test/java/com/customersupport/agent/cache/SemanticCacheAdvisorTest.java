@@ -6,17 +6,20 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.customersupport.agent.config.SupportProperties;
+import com.customersupport.agent.routing.Specialist;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClientRequest;
@@ -42,7 +45,7 @@ class SemanticCacheAdvisorTest {
 	private final CallAdvisorChain chain = mock(CallAdvisorChain.class);
 	private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 	private final SemanticCacheAdvisor advisor = new SemanticCacheAdvisor(
-			embeddingModel, repository, properties(true), meterRegistry, "test-model");
+			embeddingModel, repository, properties(true), meterRegistry, Specialist.BILLING.name(), "billing prompt");
 
 	@BeforeEach
 	void setUp() {
@@ -124,11 +127,37 @@ class SemanticCacheAdvisorTest {
 
 	@Test
 	void skipsEverythingWhenDisabled() {
-		var disabled = new SemanticCacheAdvisor(embeddingModel, repository, properties(false), meterRegistry, "m");
+		var disabled = new SemanticCacheAdvisor(
+				embeddingModel, repository, properties(false), meterRegistry, Specialist.BILLING.name(), "billing prompt");
 
 		disabled.adviseCall(firstTurn("What is your refund policy?", new CacheabilityTracker()), chain);
 
 		verifyNoInteractions(embeddingModel, repository);
+	}
+
+	@Test
+	void cacheIdentityChangesWhenEitherConfiguredModelChanges() {
+		when(repository.findBestMatch(any(), anyString(), any())).thenReturn(Optional.empty());
+		var chatChanged = new SemanticCacheAdvisor(
+				embeddingModel, repository, properties(true, "google-genai/chat-model", "ollama/test-embedding"),
+				meterRegistry, Specialist.BILLING.name(), "billing prompt");
+		var embeddingChanged = new SemanticCacheAdvisor(
+				embeddingModel, repository, properties(true, "ollama/test-model", "google-genai/embed@768"),
+				meterRegistry, Specialist.BILLING.name(), "billing prompt");
+		var specialistChanged = new SemanticCacheAdvisor(
+				embeddingModel, repository, properties(true), meterRegistry, Specialist.GENERAL.name(), "general prompt");
+		var promptChanged = new SemanticCacheAdvisor(
+				embeddingModel, repository, properties(true), meterRegistry, Specialist.BILLING.name(), "another prompt");
+
+		advisor.adviseCall(firstTurn("What is your refund policy?", new CacheabilityTracker()), chain);
+		chatChanged.adviseCall(firstTurn("What is your refund policy?", new CacheabilityTracker()), chain);
+		embeddingChanged.adviseCall(firstTurn("What is your refund policy?", new CacheabilityTracker()), chain);
+		specialistChanged.adviseCall(firstTurn("What is your refund policy?", new CacheabilityTracker()), chain);
+		promptChanged.adviseCall(firstTurn("What is your refund policy?", new CacheabilityTracker()), chain);
+
+		var versions = ArgumentCaptor.forClass(String.class);
+		verify(repository, times(5)).findBestMatch(eq(EMBEDDING), versions.capture(), any());
+		assertThat(versions.getAllValues()).doesNotHaveDuplicates();
 	}
 
 	@Test
@@ -200,14 +229,34 @@ class SemanticCacheAdvisorTest {
 	}
 
 	private static SupportProperties properties(boolean cacheEnabled) {
+		return properties(cacheEnabled, "ollama/test-model", "ollama/test-embedding");
+	}
+
+	private static SupportProperties properties(
+			boolean cacheEnabled,
+			String chatModelId,
+			String embeddingModelId) {
 		return new SupportProperties(
 				new SupportProperties.Memory(20, Duration.ofHours(1)),
 				new SupportProperties.Rag(4, 0.65),
 				new SupportProperties.KnowledgeBase("classpath:kb/", false),
 				new SupportProperties.RateLimit(30),
-				new SupportProperties.Security(List.of("key")),
+				new SupportProperties.Security(
+						new SupportProperties.Jwt("customer-support-agent", Duration.ofMinutes(15))),
 				new SupportProperties.Input(4000),
-				new SupportProperties.Ai(Duration.ofSeconds(30), 8),
-				new SupportProperties.Cache(cacheEnabled, 0.92, Duration.ofHours(24), Duration.ofMinutes(10)));
+				new SupportProperties.Ai(
+						chatModelId,
+						embeddingModelId,
+						"",
+						Duration.ofSeconds(30),
+						8,
+						new SupportProperties.CircuitBreaker(
+								50, 20, 10, SupportProperties.CircuitBreakerWindow.COUNT_BASED,
+								Duration.ofSeconds(30), 3, Duration.ofSeconds(20), 50)),
+				new SupportProperties.Router("", Duration.ofSeconds(5), 0.5, 0.7),
+				new SupportProperties.Cache(cacheEnabled, 0.92, Duration.ofHours(24), Duration.ofMinutes(10)),
+				new SupportProperties.Tickets(Duration.ofMinutes(30)),
+				new SupportProperties.Budget(200_000),
+				new SupportProperties.Audit(Duration.ofDays(90)));
 	}
 }

@@ -8,29 +8,37 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.customersupport.agent.StubAiTestConfiguration;
 import com.customersupport.agent.rag.KnowledgeBaseIngestor;
+import com.customersupport.agent.security.JwtTestSupport;
 import com.pgvector.PGvector;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(
 		properties = {
-				"support.security.api-keys[0]=integration-key",
+				"support.security.jwt.secret=${test.jwt-seed}",
+				"test.jwt-seed=test-integration-jwt-secret-replace-me-0123456789",
 				"support.rate-limit.requests-per-minute=1000",
 				"support.kb.ingest-on-startup=false",
 				"support.cache.enabled=true",
@@ -44,6 +52,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 @Import(StubAiTestConfiguration.class)
+@ActiveProfiles("dev")
 class SemanticCacheIntegrationTest {
 
 	@Container
@@ -60,17 +69,52 @@ class SemanticCacheIntegrationTest {
 	private AtomicInteger chatModelCalls;
 
 	@Autowired
+	private AtomicReference<String> routerResponse;
+
+	@Autowired
 	private KnowledgeBaseIngestor ingestor;
 
 	@Autowired
 	private SemanticCacheRepository semanticCacheRepository;
 
+	@Autowired
+	private StringRedisTemplate redisTemplate;
+
+	@Value("${support.demo.password}")
+	private String demoPassword;
+
+	private String averyJwt;
+	private String adminJwt;
+
 	@BeforeEach
-	void resetDatabase() {
+	void resetDatabase() throws Exception {
+		routerResponse.set("{\"specialist\":\"GENERAL\",\"confidence\":0.9,\"reason\":\"General support request.\"}");
 		jdbcClient.sql("delete from semantic_cache").update();
 		jdbcClient.sql("delete from vector_store").update();
 		jdbcClient.sql("delete from kb_documents").update();
 		ingestor.ingest();
+		averyJwt = JwtTestSupport.token(mockMvc, "avery", demoPassword);
+		adminJwt = JwtTestSupport.token(mockMvc, "admin", demoPassword);
+	}
+
+	@Test
+	void cachedAnswerIsScopedToTheRoutedSpecialist() throws Exception {
+		var firstConversation = UUID.randomUUID().toString();
+		var secondConversation = UUID.randomUUID().toString();
+		routerResponse.set("{\"specialist\":\"BILLING\",\"confidence\":0.95,\"reason\":\"Refund policy question.\"}");
+		var callsBefore = chatModelCalls.get();
+
+		ask(firstConversation, "What is your refund policy?")
+				.andExpect(jsonPath("$.specialist").value("BILLING"))
+				.andExpect(jsonPath("$.cached").value(false));
+
+		routerResponse.set("{\"specialist\":\"GENERAL\",\"confidence\":0.95,\"reason\":\"General support question.\"}");
+		ask(secondConversation, "What is your refund policy?")
+				.andExpect(jsonPath("$.specialist").value("GENERAL"))
+				.andExpect(jsonPath("$.cached").value(false));
+
+		assertThat(chatModelCalls.get() - callsBefore).isEqualTo(2);
+		assertThat(count("select count(*) from semantic_cache")).isEqualTo(2);
 	}
 
 	@Test
@@ -79,11 +123,15 @@ class SemanticCacheIntegrationTest {
 		var secondConversation = UUID.randomUUID().toString();
 
 		ask(UUID.randomUUID().toString(), "What is your refund policy?").andExpect(jsonPath("$.cached").value(false));
+		var budgetKey = "budget:avery:" + LocalDate.now(ZoneOffset.UTC);
+		redisTemplate.opsForValue().set(budgetKey, "123");
 		ask(secondConversation, "What is your refund policy?")
 				.andExpect(jsonPath("$.cached").value(true))
+				.andExpect(jsonPath("$.route").value("cache"))
 				.andExpect(jsonPath("$.answer").value(StubAiTestConfiguration.STUB_ANSWER));
 
 		assertThat(chatModelCalls.get() - callsBefore).isEqualTo(1);
+		assertThat(redisTemplate.opsForValue().get(budgetKey)).isEqualTo("133");
 		assertThat(jdbcClient.sql("""
 						select count(*) from ai_session_event
 						where session_id = :sessionId and message_type is not null
@@ -156,7 +204,7 @@ class SemanticCacheIntegrationTest {
 	void adminEndpointClearsTheCache() throws Exception {
 		ask(UUID.randomUUID().toString(), "How do I reboot my router?");
 
-		mockMvc.perform(delete("/api/v1/admin/cache").header("X-API-Key", "integration-key"))
+		mockMvc.perform(delete("/api/v1/admin/cache").header("Authorization", "Bearer " + adminJwt))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.entriesDeleted").value(1));
 		assertThat(count("select count(*) from semantic_cache")).isZero();
@@ -164,7 +212,7 @@ class SemanticCacheIntegrationTest {
 
 	private ResultActions ask(String conversationId, String message) throws Exception {
 		return mockMvc.perform(post("/api/v1/chat")
-						.header("X-API-Key", "integration-key")
+						.header("Authorization", "Bearer " + averyJwt)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{"conversationId":"%s","message":"%s"}

@@ -2,7 +2,6 @@ package com.customersupport.agent.cache;
 
 import com.customersupport.agent.config.SupportProperties;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -24,9 +23,6 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.stereotype.Component;
 
 /**
  * Demonstrates a semantic cache as a Spring AI advisor: semantically similar first-turn, non-personalized
@@ -34,7 +30,6 @@ import org.springframework.stereotype.Component;
  * <p>
  * It runs after the chat memory advisor, so cached answers are still recorded in conversation history.
  */
-@Component
 public class SemanticCacheAdvisor implements CallAdvisor {
 
 	public static final String CACHE_HIT = "support.cache.hit";
@@ -54,12 +49,14 @@ public class SemanticCacheAdvisor implements CallAdvisor {
 			SemanticCacheRepository repository,
 			SupportProperties properties,
 			MeterRegistry meterRegistry,
-			@Value("${spring.ai.ollama.chat.model:unknown}") String chatModel) {
+			String specialist,
+			String systemPrompt) {
 		this.embeddingModel = embeddingModel;
 		this.repository = repository;
 		this.properties = properties;
 		this.meterRegistry = meterRegistry;
-		this.cacheVersion = sha256(chatModel + "\n" + systemPrompt());
+		this.cacheVersion = sha256(properties.ai().chatModelId() + "\n"
+				+ properties.ai().embeddingModelId() + "\n" + specialist + "\n" + systemPrompt);
 	}
 
 	@Override
@@ -164,15 +161,6 @@ public class SemanticCacheAdvisor implements CallAdvisor {
 
 	private void count(String result) {
 		meterRegistry.counter("support.semantic.cache", "result", result).increment();
-	}
-
-	private static String systemPrompt() {
-		try {
-			return new ClassPathResource("prompts/system.st").getContentAsString(StandardCharsets.UTF_8);
-		}
-		catch (IOException exception) {
-			throw new IllegalStateException("Could not read the system prompt.", exception);
-		}
 	}
 
 	private static String sha256(String value) {

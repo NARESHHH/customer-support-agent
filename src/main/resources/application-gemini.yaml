@@ -1,0 +1,26 @@
+spring:
+  ai:
+    model:
+      chat: google-genai
+      embedding: google-genai
+    google:
+      genai:
+        api-key: ${GOOGLE_API_KEY:}
+        chat:
+          model: ${SUPPORT_GEMINI_MODEL:gemini-2.5-flash}
+        embedding:
+          api-key: ${GOOGLE_API_KEY:}
+          text:
+            model: gemini-embedding-001
+            dimensions: 768
+    retry:
+      max-attempts: 2
+
+support:
+  ai:
+    chat-model-id: "google-genai/${SUPPORT_GEMINI_MODEL:gemini-2.5-flash}"
+    embedding-model-id: google-genai/gemini-embedding-001@768
+    fallback-model: ${SUPPORT_GEMINI_FALLBACK_MODEL:gemini-2.5-flash-lite}
+    timeout: PT30S
+  router:
+    model: ${SUPPORT_GEMINI_ROUTER_MODEL:gemini-2.5-flash-lite}

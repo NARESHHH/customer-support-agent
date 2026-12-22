@@ -83,7 +83,7 @@ public class KnowledgeBaseIngestor {
 		try (var inputStream = resource.getInputStream()) {
 			content = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
 		}
-		var contentHash = sha256(content);
+		var contentHash = sha256(properties.ai().embeddingModelId() + "\n" + content);
 		var alreadyIngested = jdbcClient.sql("""
 						select count(*) from kb_documents
 						where source_filename = :source and content_hash = :contentHash
