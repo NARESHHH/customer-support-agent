@@ -6,4 +6,4 @@ If no outage is listed, check that the modem or gateway has power and that its p
 
 For a separate Wi-Fi issue, move close to the gateway and reconnect the device to the saved home network. If possible, test one device using an Ethernet cable. A wired connection that works while Wi-Fi does not may indicate a local wireless-coverage or device issue rather than an internet outage.
 
-Do not reset the gateway to factory settings unless our support team recommends it. A factory reset can erase custom network settings. If service remains unavailable after the basic checks, provide the account ID, service ZIP code, and the lights visible on the gateway so support can investigate.
+Do not reset the gateway to factory settings unless our support team recommends it. A factory reset can erase custom network settings. If service remains unavailable after the basic checks, provide the service ZIP code and the lights visible on the gateway so support can investigate.

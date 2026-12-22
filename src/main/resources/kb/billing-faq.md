@@ -8,4 +8,4 @@ Autopay is available from the account portal. The next scheduled withdrawal date
 
 Taxes and regulatory fees vary by location and can change the monthly total. A one-time installation or equipment charge is listed as a separate line item on the invoice. Support should not estimate a charge without checking the actual invoice.
 
-Never send full payment-card details or a Social Security number in a support message. Our support team can identify an account using its account ID and will use the secure account portal for payment details.
+Never send full payment-card details or a Social Security number in a support message. Our support team can identify the signed-in account and will use the secure account portal for payment details.

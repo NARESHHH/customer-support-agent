@@ -8,4 +8,4 @@ For customer-owned routers, connect the router's WAN or Internet port to the act
 
 If the gateway does not come online, check its power and cable connections, then wait up to five minutes. A flashing status light can indicate activation or an area issue; consult the equipment quick-start guide for the model-specific meaning. Do not factory-reset equipment unless support instructs you to do so.
 
-For persistent setup issues, provide the account ID, equipment model, and status-light description to support. We will never ask customers to send a full payment-card number or password in a chat.
+For persistent setup issues, provide the equipment model and status-light description to our support team. We will never ask customers to send a full payment-card number or password in a chat.
