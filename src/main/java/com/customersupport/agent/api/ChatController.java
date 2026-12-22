@@ -2,11 +2,17 @@ package com.customersupport.agent.api;
 
 import com.customersupport.agent.agent.SupportAgentService;
 import com.customersupport.agent.config.SupportProperties;
+import com.customersupport.agent.tools.CustomerIdentity;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,23 +33,31 @@ public class ChatController {
 		this.properties = properties;
 	}
 
+	@GetMapping
+	public List<ConversationSummary> conversations(@AuthenticationPrincipal Jwt jwt) {
+		return supportAgentService.conversations(jwt.getSubject());
+	}
+
 	@PostMapping
-	public ChatResponseDto chat(@Valid @RequestBody ChatRequestDto request) {
+	public ChatResponseDto chat(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ChatRequestDto request) {
 		validateLength(request.message());
 		var conversationId = conversationId(request.conversationId());
-		return ChatResponseDto.from(supportAgentService.chat(conversationId, request.message()));
+		return ChatResponseDto.from(supportAgentService.chat(identity(jwt, conversationId), request.message()));
 	}
 
 	@DeleteMapping("/{conversationId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void deleteConversation(@PathVariable String conversationId) {
-		supportAgentService.deleteConversation(conversationId(conversationId));
+	public void deleteConversation(@AuthenticationPrincipal Jwt jwt, @PathVariable String conversationId) {
+		supportAgentService.deleteConversation(identity(jwt, conversationId(conversationId)));
 	}
 
 	@PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-	public Flux<String> stream(@Valid @RequestBody ChatRequestDto request) {
+	public Flux<ServerSentEvent<?>> stream(
+			@AuthenticationPrincipal Jwt jwt,
+			@Valid @RequestBody ChatRequestDto request) {
 		validateLength(request.message());
-		return supportAgentService.stream(conversationId(request.conversationId()), request.message());
+		return supportAgentService.stream(
+				identity(jwt, conversationId(request.conversationId())), request.message());
 	}
 
 	private void validateLength(String message) {
@@ -62,5 +76,9 @@ public class ChatController {
 		catch (IllegalArgumentException exception) {
 			throw new InvalidChatRequestException("conversationId must be a valid UUID.");
 		}
+	}
+
+	private CustomerIdentity identity(Jwt jwt, String conversationId) {
+		return new CustomerIdentity(jwt.getSubject(), jwt.getClaimAsString("account_id"), conversationId);
 	}
 }

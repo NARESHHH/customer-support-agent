@@ -1,12 +1,19 @@
 spring:
   application:
     name: customer-support-agent
+  profiles:
+    group:
+      prod:
+        - gemini
+      loadtest:
+        - dev
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:support_agent}}
     username: ${DB_USER:support}
     password: ${DB_PASSWORD:}
     hikari:
       connection-timeout: 5000
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
   flyway:
     enabled: true
   sql:
@@ -17,6 +24,10 @@ spring:
       enabled: true
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
   ai:
     model:
       chat: ollama
@@ -26,6 +37,7 @@ spring:
       repository:
         jdbc:
           initialize-schema: never
+          indexed-attributes: owner
     retry:
       max-attempts: 3
       backoff:
@@ -65,9 +77,6 @@ spring:
       enabled: false
       file: compose-dev.yaml
       lifecycle-management: start-and-stop
-  profiles:
-      active: dev
-
 server:
   shutdown: graceful
   error:
@@ -88,6 +97,17 @@ management:
       probes:
         enabled: true
       show-details: never
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http:
+          server:
+            requests: true
+        support:
+          router:
+            latency: true
+          tool:
+            duration: true
   info:
     env:
       enabled: true
@@ -124,14 +144,42 @@ support:
   rate-limit:
     requests-per-minute: 30
   security:
-    api-keys: ${SUPPORT_API_KEYS:}
+    jwt:
+      issuer: customer-support-agent
+      secret: ${SUPPORT_JWT_SECRET:}
+      ttl: PT15M
   input:
     max-length: 4000
   ai:
     timeout: 120s
     max-concurrent-requests: 8
+    chat-model-id: "ollama/${SUPPORT_OLLAMA_MODEL:qwen2.5:7b}"
+    embedding-model-id: ollama/nomic-embed-text
+    fallback-model: ""
+    circuit-breaker:
+      failure-rate-threshold: 50
+      sliding-window-size: 20
+      minimum-number-of-calls: 10
+      sliding-window-type: COUNT_BASED
+      wait-duration-in-open-state: PT30S
+      permitted-number-of-calls-in-half-open-state: 3
+      slow-call-duration-threshold: PT20S
+      slow-call-rate-threshold: 50
+  router:
+    model: ""
+    timeout: PT5S
+    min-confidence: 0.5
+    human-min-confidence: 0.7
   cache:
     enabled: true
     similarity-threshold: 0.92
     ttl: 24h
     cleanup-interval: PT10M
+  tickets:
+    draft-ttl: PT30M
+  budget:
+    daily-tokens: 200000
+  audit:
+    retention: P90D
+  eval:
+    judge-model: ""

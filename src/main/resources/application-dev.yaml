@@ -1,10 +1,26 @@
 support:
   security:
-    api-keys: ${SUPPORT_API_KEYS:dev-key}
+    jwt:
+      secret: ${SUPPORT_JWT_SECRET:${support.dev.jwt-seed}}
+  demo:
+    password: ${SUPPORT_DEMO_PASSWORD:${support.dev.demo-password-seed}}
+  dev:
+    jwt-seed: dev-only-insecure-jwt-signing-key-replace-me-0123456789
+    demo-password-seed: demo-password-replace-me
   kb:
     ingest-on-startup: true
 
 spring:
+  ai:
+    google:
+      genai:
+        api-key: ${GOOGLE_API_KEY:dev-only-google-api-key-replace-me}
+        embedding:
+          api-key: ${GOOGLE_API_KEY:dev-only-google-api-key-replace-me}
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6380}
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:support_agent}}
     password: ${DB_PASSWORD:support}
