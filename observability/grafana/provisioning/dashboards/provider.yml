@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: Customer Support Agent
+    orgId: 1
+    folder: Customer Support Agent
+    type: file
+    disableDeletion: true
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards
